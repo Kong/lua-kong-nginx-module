@@ -232,3 +232,82 @@ early=nil
 late=200
 --- no_error_log
 [crit]
+
+
+
+=== TEST 7: patched metatable does not abort JIT traces that read many variables
+--- http_config
+    lua_package_path "../lua-resty-core/lib/?.lua;lualib/?.lua;;";
+    lua_kong_load_var_index $variable_7;
+
+    init_by_lua_block {
+        local var = require "resty.kong.var"
+        var.patch_metatable()
+    }
+
+--- config
+    set $variable_7 'value7';
+
+    location /t {
+        content_by_lua_block {
+            local vmdef = require "jit.vmdef"
+
+            local aborts = 0
+            local function on_trace(what, _, _, _, err)
+                if what == "abort"
+                   and vmdef.traceerr[err] == "loop unroll limit reached"
+                then
+                    aborts = aborts + 1
+                end
+            end
+
+            local var = ngx.var
+
+            -- More reads than the LuaJIT loopunroll limit (15) in one trace.
+            local function read()
+                local n = 0
+                n = n + #var.variable_7
+                n = n + #var.variable_7
+                n = n + #var.variable_7
+                n = n + #var.variable_7
+                n = n + #var.variable_7
+                n = n + #var.variable_7
+                n = n + #var.variable_7
+                n = n + #var.variable_7
+                n = n + #var.variable_7
+                n = n + #var.variable_7
+                n = n + #var.variable_7
+                n = n + #var.variable_7
+                n = n + #var.variable_7
+                n = n + #var.variable_7
+                n = n + #var.variable_7
+                n = n + #var.variable_7
+                n = n + #var.variable_7
+                n = n + #var.variable_7
+                n = n + #var.variable_7
+                n = n + #var.variable_7
+                return n
+            end
+
+            jit.attach(on_trace, "trace")
+            local total = 0
+            for _ = 1, 1000 do
+                total = total + read()
+            end
+            jit.attach(on_trace)
+
+            ngx.say("total: ", total)
+            ngx.say("aborts: ", aborts)
+        }
+    }
+
+--- request
+GET /t
+--- response_body
+total: 120000
+aborts: 0
+--- error_code: 200
+--- no_error_log
+[error]
+[crit]
+[alert]
