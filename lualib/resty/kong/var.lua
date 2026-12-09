@@ -120,7 +120,7 @@ local function load_indexes()
 end
 
 
-local function var_get_by_index(index)
+local function var_get_by_index(index, level)
     local r = get_request()
 
     local value_len = get_size_ptr()
@@ -141,7 +141,7 @@ local function var_get_by_index(index)
     end
 
     assert(rc == NGX_ERROR)
-    error(ffi_str(errmsg[0]), 2)
+    error(ffi_str(errmsg[0]), level or 2)
 end
 
 
@@ -159,7 +159,7 @@ local function var_invalidate_by_index(index)
 end
 
 
-local function var_set_by_index(index, value)
+local function var_set_by_index(index, value, level)
     local r = get_request()
 
     local value_len
@@ -186,7 +186,7 @@ local function var_set_by_index(index, value)
     end
 
     assert(rc == NGX_ERROR)
-    error(ffi_str(errmsg[0]), 2)
+    error(ffi_str(errmsg[0]), level or 2)
 end
 
 
@@ -256,10 +256,15 @@ local function patch_metatable()
     local orig_get = mt.__index
     local orig_set = mt.__newindex
 
+    -- The metamethods must not tail call: LuaJIT counts each recorded tail
+    -- call toward its loop unroll limit, so a trace that reads or writes
+    -- many variables would abort. Error level 3 points at the caller of the
+    -- metamethod, as the tail call did.
     mt.__index = function(self, name)
         local index = variable_index[name]
         if index then
-            return var_get_by_index(index)
+            local value = var_get_by_index(index, 3)
+            return value
         end
 
         return orig_get(self, name)
@@ -268,7 +273,8 @@ local function patch_metatable()
     mt.__newindex = function(self, name, value)
         local index = variable_index[name]
         if index then
-            return var_set_by_index(index, value)
+            var_set_by_index(index, value, 3)
+            return
         end
 
         return orig_set(self, name, value)
