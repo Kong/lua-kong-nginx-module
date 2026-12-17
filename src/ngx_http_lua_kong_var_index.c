@@ -29,10 +29,12 @@ static ngx_str_t default_vars[] = {
 
     /* http request headers */
     ngx_string("http_authorization"),
+    ngx_string("http_cache_control"),
     ngx_string("http_connection"),
     ngx_string("http_host"),
     ngx_string("http_kong_debug"),
     ngx_string("http_proxy"),
+    ngx_string("http_proxy_authorization"),
     ngx_string("http_proxy_connection"),
     ngx_string("http_te"),
     ngx_string("http_upgrade"),
@@ -67,12 +69,16 @@ static ngx_str_t default_vars[] = {
     ngx_string("realip_remote_port"),
 #endif
 
+    ngx_string("binary_remote_addr"),
+    ngx_string("proxy_protocol_server_port"),
+
     /* ngx_string("remote_addr"), */
     ngx_string("remote_port"),
 
     /* ngx_string("request"), */
     ngx_string("request_length"),
     ngx_string("request_method"),
+    ngx_string("request_time"),
     ngx_string("request_uri"),
     ngx_string("scheme"),
     ngx_string("server_addr"),
@@ -81,8 +87,11 @@ static ngx_str_t default_vars[] = {
     /* --with-http_ssl_module */
 #if (NGX_SSL)
     ngx_string("ssl_cipher"),
+    ngx_string("ssl_client_fingerprint"),
     ngx_string("ssl_client_raw_cert"),
+    ngx_string("ssl_client_s_dn"),
     ngx_string("ssl_client_verify"),
+    ngx_string("ssl_curve"),
     ngx_string("ssl_protocol"),
     ngx_string("ssl_server_name"),
     ngx_string("kong_upstream_ssl_server_raw_cert"),
@@ -93,6 +102,7 @@ static ngx_str_t default_vars[] = {
     ngx_string("upstream_http_connection"),
     ngx_string("upstream_http_trailer"),
     ngx_string("upstream_http_upgrade"),
+    ngx_string("upstream_http_via"),
     ngx_string("upstream_status"),
 
     /* detailed upstream timing vars */

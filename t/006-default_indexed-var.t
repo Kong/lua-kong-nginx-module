@@ -9,7 +9,7 @@ use Test::Nginx::Socket::Lua;
 
 repeat_each(2);
 
-plan tests => repeat_each() * (blocks() * 8) - 8;
+plan tests => repeat_each() * (blocks() * 8) - 16;
 
 $ENV{TEST_NGINX_HTML_DIR} ||= html_dir();
 
@@ -852,3 +852,74 @@ No upstream TLS version available in log phase
 [crit]
 [alert]
 [emerg]
+
+
+
+=== TEST 21: variables that Kong reads on hot paths are indexed
+--- http_config
+    lua_package_path "../lua-resty-core/lib/?.lua;lualib/?.lua;;";
+    lua_kong_load_var_index default;
+    init_by_lua_block {
+        require("resty.kong.var").patch_metatable()
+    }
+--- config
+    location = /test {
+        content_by_lua_block {
+            local var = require("resty.kong.var")
+            ngx.say(var.get("binary_remote_addr") ~= nil, " ",
+                    var.get("http_cache_control"), " ",
+                    var.get("http_proxy_authorization"), " ",
+                    var.get("proxy_protocol_server_port"), " ",
+                    var.get("request_time") ~= nil, " ",
+                    var.get("ssl_client_fingerprint"), " ",
+                    var.get("ssl_client_s_dn"), " ",
+                    var.get("ssl_curve"), " ",
+                    var.get("upstream_http_via"))
+        }
+    }
+--- request
+GET /test
+--- more_headers
+Cache-Control: no-cache
+Proxy-Authorization: Basic dGVzdA==
+--- response_body
+true no-cache Basic dGVzdA== nil true nil nil nil nil
+--- error_log
+variable value is not found by index
+--- no_error_log
+[error]
+[crit]
+[alert]
+
+
+
+=== TEST 22: variable $request_time is evaluated again on each read
+--- http_config
+    lua_package_path "../lua-resty-core/lib/?.lua;lualib/?.lua;;";
+    lua_kong_load_var_index default;
+    init_by_lua_block {
+        require("resty.kong.var").patch_metatable()
+    }
+--- config
+    location = /test {
+        content_by_lua_block {
+            local first = tonumber(ngx.var.request_time)
+            ngx.sleep(0.05)
+            local second = tonumber(ngx.var.request_time)
+            if second > first then
+                ngx.say("changed")
+            else
+                ngx.say("unchanged: ", first, " ", second)
+            end
+        }
+    }
+--- request
+GET /test
+--- response_body
+changed
+--- error_log eval
+qr/get variable value '\d+\.\d{3}' by index/
+--- no_error_log
+[error]
+[crit]
+[alert]
